@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="cr-frame" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#223668" />
+      <stop offset="55%" stop-color="#2c4688" />
+      <stop offset="100%" stop-color="#c88c32" />
+    </linearGradient>
+    <radialGradient id="cr-glow" cx="25%" cy="20%" r="75%">
+      <stop offset="0%" stop-color="#dec8a0" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#223668" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#cr-frame)" />
+  <rect x="2.5" y="2.5" width="59" height="59" rx="12" fill="#223668" />
+  <rect x="2.5" y="2.5" width="59" height="59" rx="12" fill="url(#cr-glow)" />
+  <rect
+    x="17"
+    y="17"
+    width="30"
+    height="30"
+    rx="2"
+    transform="rotate(45 32 32)"
+    stroke="#dec8a0"
+    stroke-opacity="0.45"
+    stroke-width="1.5"
+  />
+  <text
+    x="32"
+    y="38.5"
+    text-anchor="middle"
+    fill="#dec8a0"
+    font-family="'Public Sans', 'Segoe UI', sans-serif"
+    font-size="22"
+    font-weight="900"
+    letter-spacing="-0.5"
+  >
+    CR
+  </text>
+</svg>

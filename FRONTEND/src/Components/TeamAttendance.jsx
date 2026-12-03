@@ -1,356 +1,409 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
+import { motion as Motion } from 'framer-motion'
 import axios from 'axios'
 import toast from 'react-hot-toast'
+import {
+  Check,
+  Crown,
+  Loader2,
+  Lock,
+  Save,
+  ScanSearch,
+  Search,
+  ShieldCheck,
+  Timer,
+  Users,
+  X,
+} from 'lucide-react'
+import { CompassWatermark, CornerBrackets, EXPO_EASE } from './CrossroadsUI'
 
 const API = import.meta.env.VITE_BACKEND_URL
 
 export default function TeamAttendance() {
-    const [teamIdInput, setTeamIdInput] = useState('')
-    const [loading, setLoading] = useState(false)
-    const [saving, setSaving] = useState(false)
-    const [teamData, setTeamData] = useState(null)
-    const [selectedTemplate, setSelectedTemplate] = useState('pumpkin') // 'pumpkin' | 'dracula' | 'witch'
-    const [timeStr, setTimeStr] = useState('')
-    
-    const token = localStorage.getItem('techfest_token')
+  const { variant } = useOutletContext() || {}
+  const [teamIdInput, setTeamIdInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [teamData, setTeamData] = useState(null)
+  const [timeStr, setTimeStr] = useState('')
 
-    // Bubbles for Witch's Cauldron template
-    const [bubbles, setBubbles] = useState([])
+  const token = localStorage.getItem('techfest_token')
+  const isVolunteer = variant === 'volunteer'
 
-    useEffect(() => {
-        if (selectedTemplate === 'witch') {
-            const interval = setInterval(() => {
-                setBubbles(prev => [
-                    ...prev.slice(-15), // keep last 15 bubbles max
-                    {
-                        id: Math.random(),
-                        left: Math.random() * 100,
-                        size: Math.random() * 20 + 10,
-                        duration: Math.random() * 3 + 3
-                    }
-                ])
-            }, 600);
-            return () => clearInterval(interval);
-        } else {
-            setBubbles([])
-        }
-    }, [selectedTemplate])
-
-    // Countdown Timer logic
-    useEffect(() => {
-        if (!teamData || !teamData.attendanceMarkedAt || teamData.isLocked) {
-            setTimeStr('')
-            return
-        }
-
-        const markTime = new Date(teamData.attendanceMarkedAt).getTime()
-        const lockTime = markTime + 4 * 60 * 60 * 1000
-
-        const updateTimer = () => {
-            const now = Date.now()
-            const diff = lockTime - now
-
-            if (diff <= 0) {
-                setTeamData(prev => ({ ...prev, isLocked: true }))
-                setTimeStr('LOCKED')
-                toast.error('Attendance has been locked (4 hours window expired).')
-                return false
-            }
-
-            const hours = Math.floor(diff / (1000 * 60 * 60))
-            const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
-            const seconds = Math.floor((diff % (1000 * 60)) / 1000)
-
-            const pad = (n) => String(n).padStart(2, '0')
-            setTimeStr(`${pad(hours)}h:${pad(minutes)}m:${pad(seconds)}s remaining`)
-            return true
-        }
-
-        const active = updateTimer()
-        if (!active) return
-
-        const timerId = setInterval(updateTimer, 1000)
-        return () => clearInterval(timerId)
-    }, [teamData])
-
-    const handleSearch = async (e) => {
-        if (e) e.preventDefault()
-        if (!teamIdInput.trim()) return toast.error('Please enter a Team ID')
-        
-        setLoading(true)
-        try {
-            const res = await axios.get(`${API}/api/students/team/${encodeURIComponent(teamIdInput.trim())}`, {
-                headers: { Authorization: `Bearer ${token}` }
-            })
-            setTeamData(res.data)
-            toast.success(`Team "${res.data.teamName}" loaded successfully!`)
-        } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to find team')
-            setTeamData(null)
-        } finally {
-            setLoading(false)
-        }
+  // Countdown Timer logic
+  useEffect(() => {
+    if (!teamData || !teamData.attendanceMarkedAt || teamData.isLocked) {
+      setTimeStr('')
+      return
     }
 
-    const toggleMemberPresence = (studentId) => {
-        if (teamData.isLocked) return
-        setTeamData(prev => ({
-            ...prev,
-            members: prev.members.map(m => 
-                m.studentId === studentId ? { ...m, isPresent: !m.isPresent } : m
-            )
-        }))
+    const markTime = new Date(teamData.attendanceMarkedAt).getTime()
+    const lockTime = markTime + 4 * 60 * 60 * 1000
+
+    const updateTimer = () => {
+      const now = Date.now()
+      const diff = lockTime - now
+
+      if (diff <= 0) {
+        setTeamData((prev) => ({ ...prev, isLocked: true }))
+        setTimeStr('LOCKED')
+        toast.error('Attendance has been locked (4 hours window expired).')
+        return false
+      }
+
+      const hours = Math.floor(diff / (1000 * 60 * 60))
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
+      const seconds = Math.floor((diff % (1000 * 60)) / 1000)
+
+      const pad = (n) => String(n).padStart(2, '0')
+      setTimeStr(`${pad(hours)}h:${pad(minutes)}m:${pad(seconds)}s remaining`)
+      return true
     }
 
-    const handleSaveAttendance = async () => {
-        if (teamData.isLocked) return
-        setSaving(true)
-        try {
-            const payload = {
-                members: teamData.members.map(m => ({
-                    studentId: m.studentId,
-                    isPresent: m.isPresent
-                }))
-            }
-            const res = await axios.patch(
-                `${API}/api/students/team/${encodeURIComponent(teamData.teamId)}/attendance`,
-                payload,
-                { headers: { Authorization: `Bearer ${token}` } }
-            )
-            setTeamData(prev => ({
-                ...prev,
-                attendanceMarkedAt: res.data.attendanceMarkedAt,
-                isLocked: res.data.isLocked,
-                members: prev.members.map(m => {
-                    const match = res.data.members.find(x => x.studentId === m.studentId)
-                    return match ? { ...m, isPresent: match.isPresent, presentAt: match.presentAt } : m
-                })
-            }))
-            toast.success('Attendance saved successfully!')
-        } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to save attendance')
-        } finally {
-            setSaving(false)
-        }
+    const active = updateTimer()
+    if (!active) return
+
+    const timerId = setInterval(updateTimer, 1000)
+    return () => clearInterval(timerId)
+  }, [teamData])
+
+  const handleSearch = async (e) => {
+    if (e) e.preventDefault()
+    if (!teamIdInput.trim()) return toast.error('Please enter a Team ID')
+
+    setLoading(true)
+    try {
+      const res = await axios.get(
+        `${API}/api/students/team/${encodeURIComponent(teamIdInput.trim())}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      )
+      setTeamData(res.data)
+      toast.success(`Team "${res.data.teamName}" loaded successfully!`)
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to find team')
+      setTeamData(null)
+    } finally {
+      setLoading(false)
     }
+  }
 
-    // Template-specific style selectors
-    const getContainerClass = () => {
-        if (selectedTemplate === 'pumpkin') return 'template-pumpkin-container p-6 rounded-2xl border border-orange-600/30 min-h-[500px] relative overflow-hidden transition-all duration-500'
-        if (selectedTemplate === 'dracula') return 'template-dracula-container p-6 rounded-2xl border border-red-700/30 min-h-[500px] relative overflow-hidden transition-all duration-500'
-        return 'template-witch-container p-6 rounded-2xl border border-green-600/30 min-h-[500px] relative overflow-hidden transition-all duration-500'
+  const toggleMemberPresence = (studentId) => {
+    if (teamData.isLocked) return
+    setTeamData((prev) => ({
+      ...prev,
+      members: prev.members.map((m) =>
+        m.studentId === studentId ? { ...m, isPresent: !m.isPresent } : m,
+      ),
+    }))
+  }
+
+  const handleSaveAttendance = async () => {
+    if (teamData.isLocked) return
+    setSaving(true)
+    try {
+      const payload = {
+        members: teamData.members.map((m) => ({
+          studentId: m.studentId,
+          isPresent: m.isPresent,
+        })),
+      }
+      const res = await axios.patch(
+        `${API}/api/students/team/${encodeURIComponent(teamData.teamId)}/attendance`,
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } },
+      )
+      setTeamData((prev) => ({
+        ...prev,
+        attendanceMarkedAt: res.data.attendanceMarkedAt,
+        isLocked: res.data.isLocked,
+        members: prev.members.map((m) => {
+          const match = res.data.members.find((x) => x.studentId === m.studentId)
+          return match ? { ...m, isPresent: match.isPresent, presentAt: match.presentAt } : m
+        }),
+      }))
+      toast.success('Attendance saved successfully!')
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save attendance')
+    } finally {
+      setSaving(false)
     }
+  }
 
-    const getCardClass = () => {
-        if (selectedTemplate === 'pumpkin') return 'template-pumpkin-card p-4 sm:p-5 rounded-xl border border-orange-500/20'
-        if (selectedTemplate === 'dracula') return 'template-dracula-card p-4 sm:p-5 rounded-xl border border-red-600/20'
-        return 'template-witch-card p-4 sm:p-5 rounded-xl border border-green-500/20'
-    }
+  const presentCount = teamData ? teamData.members.filter((m) => m.isPresent).length : 0
 
-    const getTemplateTitleClass = () => {
-        if (selectedTemplate === 'pumpkin') return 'spooky-title text-2xl md:text-3xl text-orange-500 text-center mb-1 flicker-text'
-        if (selectedTemplate === 'dracula') return 'spooky-title text-2xl md:text-3xl text-red-600 text-center mb-1'
-        return 'spooky-title-purple text-2xl md:text-3xl text-purple-500 text-center mb-1'
-    }
+  const scannerHeroClass = isVolunteer
+    ? 'bg-gradient-to-r from-[#0F2117] via-[#0B1710] to-slate-900'
+    : 'bg-gradient-to-r from-[#111c3a] via-[#0d152a] to-slate-900'
 
-    return (
-        <div className="page-enter max-w-5xl mx-auto">
-            {/* Page Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-                <div>
-                    <h1 className="spooky-title text-3xl font-extrabold flex items-center gap-2">
-                        🧟 Mark Team Attendance
-                    </h1>
-                    <p className="text-gray-400 text-sm">Spooky real-time check-in by Team ID</p>
-                </div>
+  return (
+    <Motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: EXPO_EASE }}
+      className="space-y-6"
+    >
+      {/* Event / Scanner Hero Card */}
+      <div
+        className={`relative overflow-hidden ${scannerHeroClass} border border-amber-500/30 rounded-2xl p-5 sm:p-6 shadow-xl`}
+      >
+        <CornerBrackets tone="dark" />
+        <div className="pointer-events-none absolute -bottom-16 -right-12 w-48 h-48 text-amber-200/[0.045]">
+          <CompassWatermark className="w-full h-full" />
+        </div>
 
-                {/* Template Switcher */}
-                <div className="flex items-center justify-center gap-1.5 bg-black/40 p-1.5 rounded-xl border border-orange-500/20 w-full sm:w-fit">
-                    <button 
-                        onClick={() => setSelectedTemplate('pumpkin')}
-                        className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${selectedTemplate === 'pumpkin' ? 'bg-orange-500 text-black font-extrabold' : 'text-gray-400 hover:text-gray-200'}`}
-                    >
-                        🎃 Pumpkin
-                    </button>
-                    <button 
-                        onClick={() => setSelectedTemplate('dracula')}
-                        className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${selectedTemplate === 'dracula' ? 'bg-red-700 text-white font-extrabold' : 'text-gray-400 hover:text-gray-200'}`}
-                    >
-                        🧛 Dracula
-                    </button>
-                    <button 
-                        onClick={() => setSelectedTemplate('witch')}
-                        className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${selectedTemplate === 'witch' ? 'bg-green-500 text-black font-extrabold' : 'text-gray-400 hover:text-gray-200'}`}
-                    >
-                        🧪 Witch
-                    </button>
-                </div>
+        <div className="relative z-10 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-amber-300">
+                Real-Time Check-In Desk · CROSSROADS 2k27
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mt-1">
+                Mark Team Attendance
+              </h2>
+              <p className="text-sm text-gray-300/85 mt-0.5">
+                Look up a registered Team ID or Student ID to verify members and save attendance
+              </p>
             </div>
 
-            {/* Team ID Search Bar */}
-            <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5 mb-6 max-w-xl items-stretch">
-                <input
-                    className="h-11 input text-base shadow-lg border-orange-500/20 w-full"
-                    placeholder="Enter unique Team ID (e.g., HIET/CODE/2026/001)..."
-                    value={teamIdInput}
-                    onChange={(e) => setTeamIdInput(e.target.value)}
-                    required
-                />
-                <button type="submit" disabled={loading} className="h-11 btn btn-primary px-6 sm:w-auto w-full shrink-0 flex items-center justify-center">
-                    {loading ? (
-                        <>
-                            <span className="spinner w-4 h-4 mr-2" />
-                            Summoning...
-                        </>
-                    ) : (
-                        '🔍 Search Team'
-                    )}
-                </button>
-            </form>
+            <span className="self-start sm:self-center font-mono text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-slate-950/75 border border-emerald-500/30 text-emerald-300">
+              LIVE CHECK-IN
+            </span>
+          </div>
 
-            {/* Main Template Screen */}
-            {teamData ? (
-                <div className={getContainerClass()}>
-                    {/* Background decorations based on templates */}
-                    {selectedTemplate === 'pumpkin' && (
-                        <div className="absolute top-2 right-4 text-4xl opacity-25 animate-bounce">🎃</div>
-                    )}
-                    {selectedTemplate === 'dracula' && (
-                        <div className="absolute top-3 right-4 text-4xl opacity-20 animate-pulse">🦇</div>
-                    )}
-                    {selectedTemplate === 'witch' && (
-                        <>
-                            <div className="absolute top-3 right-4 text-4xl opacity-25">🧙‍♀️</div>
-                            {/* Slime Bubbles */}
-                            {bubbles.map(b => (
-                                <div
-                                    key={b.id}
-                                    className="bubble-slime"
-                                    style={{
-                                        left: `${b.left}%`,
-                                        width: `${b.size}px`,
-                                        height: `${b.size}px`,
-                                        animationDuration: `${b.duration}s`
-                                    }}
-                                />
-                            ))}
-                        </>
-                    )}
+          {/* Team ID Search Bar */}
+          <form
+            onSubmit={handleSearch}
+            className="flex flex-col sm:flex-row gap-2.5 max-w-2xl items-stretch"
+          >
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-800/85 border border-slate-700 rounded-xl text-sm text-white placeholder-gray-400 font-mono focus:outline-none focus:border-emerald-500 transition"
+                placeholder="Enter unique Team ID or Student ID..."
+                value={teamIdInput}
+                onChange={(e) => setTeamIdInput(e.target.value)}
+                required
+              />
+            </div>
 
-                    {/* Team Info Header */}
-                    <div className="mb-6 pb-5 border-b border-white/5 relative z-10">
-                        <div className={getTemplateTitleClass()}>
-                            {selectedTemplate === 'pumpkin' && `🎃 ${teamData.teamName} 🎃`}
-                            {selectedTemplate === 'dracula' && `🦇 TEAM: ${teamData.teamName} 🧛`}
-                            {selectedTemplate === 'witch' && `🧪 CAULDRON: ${teamData.teamName} 🧪`}
-                        </div>
-                        <div className="text-center text-xs text-gray-400 uppercase tracking-widest font-semibold">
-                            Theme: <span className="text-orange-500 font-bold">{teamData.theme || 'NONE'}</span> | Team Size: <span className="text-purple-400 font-bold">{teamData.teamSize}</span>
-                        </div>
-
-                        {/* Lock / Modification Timer Info */}
-                        <div className="mt-4 flex flex-col items-center justify-center">
-                            {teamData.isLocked ? (
-                                <div className="bg-red-950/80 border border-red-500/30 text-red-400 px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 animate-pulse">
-                                    🔒 ATTENDANCE FINALIZED & LOCKED (Emailed to Admin)
-                                </div>
-                            ) : teamData.attendanceMarkedAt ? (
-                                <div className="bg-orange-950/80 border border-orange-500/30 text-orange-400 px-5 py-2 rounded-xl text-center">
-                                    <div className="text-[10px] uppercase font-bold tracking-wider opacity-85">Modifications Lock Timer</div>
-                                    <div className="text-base font-extrabold tracking-mono font-mono">{timeStr || 'Calculating...'}</div>
-                                    <div className="text-[10px] text-gray-400 mt-0.5">First marked: {new Date(teamData.attendanceMarkedAt).toLocaleTimeString('en-IN')}</div>
-                                </div>
-                            ) : (
-                                <div className="bg-green-950/80 border border-green-500/30 text-green-400 px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5">
-                                    🟢 Ready to Mark (4-hour modification window starts on Save)
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Member Cards List */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 relative z-10">
-                        {teamData.members.map((member) => (
-                            <div key={member.studentId} className={getCardClass()}>
-                                <div className="flex flex-col sm:flex-row justify-between items-start gap-2 mb-3">
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="font-extrabold text-white text-base break-words">{member.name}</span>
-                                            {member.role === 'Leader' ? (
-                                                <span className="bg-amber-500/20 text-amber-500 border border-amber-500/30 text-[10px] px-1.5 py-0.5 rounded font-extrabold uppercase shrink-0">
-                                                    👑 Leader
-                                                </span>
-                                            ) : (
-                                                <span className="bg-purple-500/20 text-purple-400 border border-purple-500/30 text-[10px] px-1.5 py-0.5 rounded font-bold uppercase shrink-0">
-                                                    👥 Member
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="text-[11px] text-gray-400 font-mono mt-0.5 break-all">{member.studentId}</div>
-                                        <div className="text-[11px] text-gray-400 mt-0.5 break-all">{member.email}</div>
-                                    </div>
-
-                                    {/* Present/Absent Status Badge */}
-                                    <div className="shrink-0 mt-1 sm:mt-0">
-                                        {member.isPresent ? (
-                                            <span className="badge badge-green text-[10px]">Checked In</span>
-                                        ) : (
-                                            <span className="badge badge-red text-[10px]">Absent</span>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* Toggle Action */}
-                                <div className="mt-4 pt-3 border-t border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <span className="text-xs text-gray-400 break-words">
-                                        {member.isPresent 
-                                            ? `Checked-in: ${member.presentAt ? new Date(member.presentAt).toLocaleTimeString('en-IN') : 'Just now'}`
-                                            : 'Not checked in yet'}
-                                    </span>
-
-                                    <button
-                                        type="button"
-                                        disabled={teamData.isLocked}
-                                        onClick={() => toggleMemberPresence(member.studentId)}
-                                        className={`btn text-xs px-3.5 py-1.5 w-full sm:w-auto ${member.isPresent ? 'btn-success font-extrabold' : 'btn-danger font-semibold'}`}
-                                    >
-                                        {member.isPresent ? '✓ Present' : '✗ Absent'}
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Action Bar */}
-                    <div className="flex justify-end pt-4 border-t border-white/5 relative z-10">
-                        <button
-                            onClick={handleSaveAttendance}
-                            disabled={saving || teamData.isLocked}
-                            className="btn btn-primary px-8 text-base shadow-xl"
-                        >
-                            {saving ? (
-                                <>
-                                    <span className="spinner w-4 h-4 mr-2" />
-                                    Saving...
-                                </>
-                            ) : teamData.isLocked ? (
-                                '🔒 Attendance Locked'
-                            ) : (
-                                '💾 Save Attendance'
-                            )}
-                        </button>
-                    </div>
-                </div>
-            ) : (
-                /* Search Callout */
-                <div className="spooky-card p-12 text-center flex flex-col items-center justify-center">
-                    <div className="text-6xl mb-4 animate-float-ghost">👻</div>
-                    <h3 className="spooky-title text-xl mb-1">Summon a Team</h3>
-                    <p className="text-gray-400 text-sm max-w-sm">
-                        Enter a valid registered Team ID in the search box above to fetch all member details and verify their attendance.
-                    </p>
-                </div>
-            )}
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm rounded-xl transition shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Searching...</span>
+                </>
+              ) : (
+                <>
+                  <Search className="w-4 h-4" />
+                  <span>Search Team</span>
+                </>
+              )}
+            </button>
+          </form>
         </div>
-    )
+      </div>
+
+      {/* Loaded Team Screen */}
+      {teamData ? (
+        <Motion.div
+          key={teamData.teamId}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: EXPO_EASE }}
+          className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl space-y-6"
+        >
+          {/* Team Info & Lock Timer Header */}
+          <div className="pb-5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-lg">
+                  {teamData.teamId}
+                </span>
+                <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-gray-300 bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-lg">
+                  Theme: <span className="text-amber-300">{teamData.theme || 'NONE'}</span>
+                </span>
+                <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-gray-300 bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-lg">
+                  Team Size: <span className="text-indigo-300">{teamData.teamSize}</span>
+                </span>
+              </div>
+
+              <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+                {teamData.teamName}
+              </h3>
+            </div>
+
+            {/* Lock / Modification Timer Info */}
+            <div className="shrink-0">
+              {teamData.isLocked ? (
+                <div className="inline-flex items-center gap-2 bg-red-500/15 border border-red-500/35 text-red-300 px-4 py-2 rounded-xl text-xs font-bold">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>ATTENDANCE FINALIZED &amp; LOCKED (Emailed to Admin)</span>
+                </div>
+              ) : teamData.attendanceMarkedAt ? (
+                <div className="bg-amber-500/15 border border-amber-500/35 text-amber-300 px-4 py-2.5 rounded-xl">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.12em]">
+                    <Timer className="w-3.5 h-3.5" />
+                    <span>Modifications Lock Timer</span>
+                  </div>
+                  <div className="text-sm sm:text-base font-mono font-extrabold text-white mt-0.5 tabular-nums">
+                    {timeStr || 'Calculating...'}
+                  </div>
+                  <div className="text-[10px] font-mono text-amber-200/80 mt-0.5">
+                    First marked: {new Date(teamData.attendanceMarkedAt).toLocaleTimeString('en-IN')}
+                  </div>
+                </div>
+              ) : (
+                <div className="inline-flex items-center gap-2 bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 px-4 py-2 rounded-xl text-xs font-bold">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>Ready to Mark (4-hour modification window starts on Save)</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Member Cards Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {teamData.members.map((member) => (
+              <div
+                key={member.studentId}
+                className={`rounded-2xl p-4 sm:p-5 border transition ${
+                  member.isPresent
+                    ? 'bg-emerald-950/20 border-emerald-500/35'
+                    : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row justify-between items-start gap-2 mb-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-white text-base break-words">
+                        {member.name}
+                      </span>
+                      {member.role === 'Leader' ? (
+                        <span className="inline-flex items-center gap-1 bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase shrink-0">
+                          <Crown className="w-3 h-3" />
+                          Leader
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 bg-indigo-500/15 text-indigo-300 border border-indigo-500/35 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase shrink-0">
+                          <Users className="w-3 h-3" />
+                          Member
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="text-xs text-amber-300 font-mono font-bold break-all">
+                      {member.studentId}
+                    </div>
+                    <div className="text-xs text-gray-400 break-all">{member.email}</div>
+                  </div>
+
+                  {/* Present/Absent Status Badge */}
+                  <div className="shrink-0 mt-1 sm:mt-0">
+                    {member.isPresent ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                        Checked In
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-red-500/15 text-red-300 border border-red-500/35">
+                        Absent
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Toggle Action */}
+                <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span className="text-xs font-mono text-gray-400 break-words">
+                    {member.isPresent
+                      ? `Checked-in: ${member.presentAt ? new Date(member.presentAt).toLocaleTimeString('en-IN') : 'Just now'}`
+                      : 'Not checked in yet'}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={teamData.isLocked}
+                    onClick={() => toggleMemberPresence(member.studentId)}
+                    className={`inline-flex items-center justify-center gap-1.5 text-xs px-4 py-2 rounded-xl w-full sm:w-auto transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                      member.isPresent
+                        ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold'
+                        : 'bg-red-950/50 hover:bg-red-900/60 border border-red-800/50 text-red-200 font-semibold'
+                    }`}
+                  >
+                    {member.isPresent ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Present</span>
+                      </>
+                    ) : (
+                      <>
+                        <X className="w-3.5 h-3.5" />
+                        <span>Absent</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Action Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-800">
+            <div className="text-xs font-mono text-gray-400">
+              Selected present:{' '}
+              <strong className="text-emerald-400">
+                {presentCount} / {teamData.members.length}
+              </strong>{' '}
+              members
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSaveAttendance}
+              disabled={saving || teamData.isLocked}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : teamData.isLocked ? (
+                <>
+                  <Lock className="w-4 h-4" />
+                  <span>Attendance Locked</span>
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4" />
+                  <span>Save Attendance</span>
+                </>
+              )}
+            </button>
+          </div>
+        </Motion.div>
+      ) : (
+        /* Empty State */
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-10 sm:p-14 text-center flex flex-col items-center justify-center">
+          <div className="w-14 h-14 rounded-2xl bg-[#223668]/40 border border-amber-500/30 flex items-center justify-center mb-4">
+            <ScanSearch className="w-7 h-7 text-amber-300" />
+          </div>
+          <h3 className="text-lg sm:text-xl font-extrabold text-white mb-1.5">
+            Look Up a Registered Team
+          </h3>
+          <p className="text-gray-400 text-sm max-w-md">
+            Enter a valid registered Team ID or Student ID in the search bar above to fetch all
+            member details and verify attendance.
+          </p>
+        </div>
+      )}
+    </Motion.div>
+  )
 }
