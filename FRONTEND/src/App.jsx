@@ -1,5 +1,8 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 
+// Public self check-in
+import StudentCheckIn from './Components/StudentCheckIn'
+
 // Admin auth
 import AdminLogin from './Components/AdminLogin'
 import ProtectedRoute from './Components/ProtectedRoute'
@@ -20,6 +23,11 @@ export default function App() {
 
       {/* Admin Auth */}
       <Route path="/admin/login" element={<AdminLogin />} />
+
+      {/* Public User / Student Attendance Check-In */}
+      <Route path="/scan" element={<StudentCheckIn />} />
+      <Route path="/scan/student" element={<StudentCheckIn />} />
+      <Route path="/mark-attendance" element={<StudentCheckIn />} />
 
       {/* Admin Dashboard (protected) */}
       <Route

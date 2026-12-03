@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import axios from 'axios'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { motion as Motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import {
@@ -13,6 +13,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  QrCode,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
@@ -107,6 +108,14 @@ export default function AdminLogin() {
             <ArrowLeft className="w-3.5 h-3.5" />
             Main Registration Portal
           </a>
+
+          <Link
+            to="/scan"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#dec8a0]/15 hover:bg-[#dec8a0]/25 border border-[#dec8a0]/35 px-4 py-2 text-xs font-semibold text-[#dec8a0] transition"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            Student Check-In
+          </Link>
 
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#dec8a0]/15 border border-[#dec8a0]/35 px-4 py-2 text-xs font-mono font-bold text-[#dec8a0]">
             <Compass className="w-3.5 h-3.5 text-[#c88c32]" />
